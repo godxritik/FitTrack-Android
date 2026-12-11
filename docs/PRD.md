@@ -1,6 +1,6 @@
 # FitTrack — Product Requirements
 
-Status: Draft v0.2 (2026-12-11). M0 scope approved; later milestones approved one at a time.
+Status: Draft v0.5 (2026-12-11). M0, M1 and M2 accepted. M3 implemented, not yet accepted (section 8).
 
 ## 1. Vision
 A private, offline-capable Android app to track food, nutrients, workouts and progress. AI is an optional assistant for looking up nutrition data and parsing meal text; all math and all data stay on the device.
@@ -48,7 +48,7 @@ Collect:
 - Optional: workout duration (measured), rest time, intensity (light/moderate/vigorous or RPE 1–10 mapped)
 - **Previous performance:** when an exercise is selected, show its most recent session (date, per-set weight × reps) and best set as reference. Reference only — never auto-filled into the new sets.
 - **Progressive overload tracking:** per exercise, compare sessions by per-set data and derived metrics (top-set weight, total volume = Σ reps × weight, estimated 1RM, best reps at a weight). The workout screen flags when a set/volume exceeds the previous session. Metrics are computed locally.
-- **Calories burned:** MET-based, using current body weight. Method and inputs displayed ("MET 5.0 × 78 kg × 0.75 h = 292 kcal"). **Duration is labelled `Measured` (user-entered or timed) or `Estimated` (from sets, reps, rest)**; the UI and stored data always distinguish them.
+- **Calories burned:** MET-based, using current body weight. Method and inputs displayed ("gross = MET 5.0 × 3.5 × 78 kg ÷ 200 × 45 min = 307.1 kcal; net = (5.0 − 1) × 3.5 × 78 ÷ 200 × 45 = 245.7 kcal", DECISIONS C-01). **Duration is labelled `Measured` (user-entered or timed) or `Estimated` (from sets, reps, rest)**; the UI and stored data always distinguish them.
 - **No double counting:** the activity-level multiplier in the calorie target already includes habitual exercise. Workout calories are therefore shown **net** of resting metabolism by default (D-08), and the remaining-allowance rule (D-07) is explicit about whether burned calories are added back; the UI explains this next to the figure.
 - Edit/delete.
 
@@ -96,7 +96,7 @@ Existing (preserved; AC-6 and AC-8 tightened for the encrypted-payload backup):
 - AC-1: Tapping any food in any list (favourite, frequent, search, AI result, NL-parse item, copy) opens a quantity/unit sheet with an empty quantity field; confirm disabled until a positive number and unit chosen.
 - AC-2: Same food in raw vs cooked state produces different calories for the same grams, using each state's per-100 g data.
 - AC-3: Logging 150 g of a food with 200 kcal/100 g adds exactly 300 kcal to the day total; deleting the entry restores the total.
-- AC-4: Workout calorie estimate equals MET × kg × hours with displayed inputs.
+- AC-4 (amended 2026-12-11, DECISIONS C-01): workout calorie estimate equals MET × 3.5 × kg ÷ 200 × minutes (gross), with displayed inputs. Example MET 5.0, 78 kg, 45 min → 307.125 kcal gross, 245.7 kcal net.
 - AC-5: Kill the app mid-write (simulated): files are either old or new, never corrupt.
 - AC-6: Export → wipe → import restores identical data and working API credentials (with correct password, on a device with a different Keystore key); wrong password or tampered archive restores nothing and changes nothing.
 - AC-7: With airplane mode on, dashboard, history, progress, manual logging and export work.
@@ -112,6 +112,25 @@ New:
 - AC-15 (previous performance): selecting an exercise shows the last session's per-set weight × reps; none of it is prefilled into the new sets.
 - AC-16 (progressive overload): per-set data is preserved exactly as entered; volume, top set and estimated 1RM are computed locally from the sets, and a set exceeding the previous session is indicated.
 - AC-17 (duration provenance): every workout calorie figure states whether duration is Measured or Estimated; stored data carries the same flag.
-- AC-18 (no double counting): in net mode calories = (MET − 1) × kg × h with the formula displayed; the remaining-allowance rule is shown to the user and burned calories are never added twice.
+- AC-18 (no double counting, amended 2026-12-11, DECISIONS C-02): in net mode calories = max(0, MET − 1) × 3.5 × kg ÷ 200 × minutes with the formula displayed; the exercise add-back defaults to off and applies only when enabled and the baseline is declared to exclude exercise; the remaining-allowance rule is shown to the user and burned calories are never added twice.
 - AC-19 (analytics): each Progress chart is derived only from stored logs, handles empty/one-point data, treats unlogged days as gaps, and matches hand-computed fixtures (averages, volume, 1RM).
 - AC-20 (backup privacy): the exported ZIP contains no readable personal data or credentials (searching the bytes for known test strings finds nothing); decryption works on a fresh install with a different Keystore; tampering with header, ciphertext or tags is rejected; two exports of identical data differ (fresh salt and nonces).
+
+## 7. Implementation status and gating criteria (2026-12-11)
+**M2 (domain layer): accepted 2026-12-11** after the conditional approval. Calculation rules in §4.2 to §4.5 are implemented and unit-tested. UI-level behaviour is not built yet, so the UI criteria below stay open until their milestones.
+
+Criteria added with the M2 review (each is an acceptance criterion of the named milestone):
+- **AC-21 (M6, mandatory gate, DECISIONS C-03):** the workout MET reference table is verified against an appropriate published Adult Compendium of Physical Activities. The source, publication version, activity identifiers, intensity assumptions and every mapping from FitTrack categories to published activities are recorded. Until this is done, the values are labelled planning defaults. M6 cannot be accepted without it.
+- **AC-22 (M3, DECISIONS C-08):** when no applicable BMR equation is selected (sex OTHER), profile UI explains respectfully and clearly that a manual calorie target is required. Users with manual targets can use every other feature.
+- **AC-23 (M3, DECISIONS C-02):** the exercise add-back toggle is off by default. Enabling it requires an explicit baseline declaration ("my target excludes exercise"). Workout calories stay visible and reported regardless of the toggle.
+- **AC-24 (M4, DECISIONS D-09):** `FoodLogIntegrity.verify` runs on the food log repository load path. A stored entry whose nutrients do not match its snapshot is flagged to the user and never silently corrected.
+- **AC-25 (M6, DECISIONS C-06):** estimated one-rep maximum is in scope for M6 as part of progressive overload and exercise performance. Its formula is approved at M6 start.
+
+Policies: all calculation defaults are approved configurable planning estimates (DECISIONS P-01), not universal medical recommendations.
+
+## 8. M3 implementation status (2026-12-11, not yet accepted)
+Implemented: profile setup, editing and overview; automatic and manual calorie targets; macro targets with overrides; weight history (add, edit, delete); settings for theme, units and calculation preferences; temporary home; design system with light, dark and system themes.
+
+Temporary behaviour (replaced in M12): no profile opens a setup form; an existing profile opens a temporary home; an unreadable profile opens a problem screen with retry and an explicit "start a new profile" option. The weight history is the single source of the current weight; the profile's stored weight is the starting weight only.
+
+Criteria covered by automated tests: AC-22 and AC-23 (see ROADMAP M3). The manual device checks listed in ROADMAP M3 are still open, so M3 is not accepted.

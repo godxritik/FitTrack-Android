@@ -5,12 +5,12 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done. Each milestone i
 | # | Milestone | Status |
 |---|---|---|
 | M0 | Project scaffold and security configuration | ✅ (accepted by user 2026-12-11) |
-| M1 | JSON storage foundation | ✅ implemented and verified 2026-12-11 — awaiting your acceptance |
-| M2 | Domain models and calculators | ⬜ |
-| M3 | Profile and calorie targets | ⬜ |
-| M4 | Food library, favourites and manual logging | ⬜ |
-| M5 | Dashboard | ⬜ |
-| M6 | Workout logging and progressive overload | ⬜ |
+| M1 | JSON storage foundation | ✅ accepted (approval of M2 follows the M1 report) |
+| M2 | Domain models and calculators | ✅ accepted 2026-12-11 (C-01 and C-02 changes applied) |
+| M3 | Profile, calorie targets, weight and UI foundation | 🟨 implemented; manual verification incomplete; NOT accepted |
+| M4 | Food library, favourites and manual logging | 🟨 implemented; automated tests pass; manual checks pending; NOT accepted |
+| M5 | Dashboard | 🟨 implemented; automated tests pass; device checks pending; NOT accepted |
+| M6 | Workout logging and progressive overload | 🟨 implemented; automated tests pass; C-03 spot-check and device checks pending; NOT accepted |
 | M7 | Secure credential storage | ⬜ |
 | M8 | AI provider integration | ⬜ |
 | M9 | AI nutrition lookup and natural language logging | ⬜ |
@@ -33,31 +33,60 @@ Project created by the user in Android Studio (Empty Activity, Compose); retaine
 - ⬜ Package skeleton (`domain/`, `data/`, …) intentionally not created in M0; created with M1/M2 when real code lands.
 Left in 🟨 until you confirm acceptance.
 
-## M1 — JSON storage foundation (implemented; awaiting acceptance)
+## M1 — JSON storage foundation (✅)
 Delivered (see ARCHITECTURE §5): `StoragePaths`, `FileOps`/`JvmFileOps`, `AtomicFileWriter`, `FileLocks`, `DocumentSpec`/`DocumentCodec`, `SchemaMigrator`/`SequentialSchemaMigrator`, `JsonFileStore<T>` (read, readOrInitialize, write, update, delete, observe), typed `StorageException`s, `StorageEnvironment`, `core.DispatcherProvider`, manual DI `AppContainer` + `FitTrackApp`. Dependencies added: kotlinx-serialization-json 1.9.0 (+ plugin 2.2.10), kotlinx-coroutines-core/test 1.10.2 (DECISIONS A-17). No feature repositories, calculators, UI or backup code.
 **Verified 2026-12-11:** `assembleDebug`, `testDebugUnitTest` (103 tests, 1 skipped, 0 failed), `lintDebug` (0 errors, 20 warnings), `connectedDebugAndroidTest` on emulator API 37 (9 tests, 0 failed); app still launches (no crash, no disk I/O at startup).
 **Not covered / known limitations:** in-process locking only; durability against power loss is best-effort (directory sync); real power-loss/process-kill and OEM filesystem behaviour not tested (crashes are simulated); disk-full detection is message-based; observable state is per file and keyed by canonical path; the symlink test is skipped on this Windows host; no performance benchmark yet (M14).
 **Tests:** see TESTING_STRATEGY §3 "Storage (M1)". Covers AC-5 (simulated).
 
-## M2 — Domain models and calculators
-Pure-Kotlin models; `NutritionCalculator` (per-100 g × grams, unit→grams, density), `DailyTotalsCalculator`, `MetCalorieEstimator` (gross/net, duration MEASURED vs ESTIMATED, explanation), `TargetCalculator` (BMR/TDEE), `FrequentFoodsRanker`, `OverloadCalculator` (volume, top set, e1RM, previous-session lookup), `TrendCalculator`, `GoalProgressCalculator`.
-**Tests:** table-driven unit tests (AC-2, AC-3, AC-4, AC-16, AC-17, AC-18, AC-19 fixtures), rounding, edge cases (0, huge, missing density, single data point, gaps).
+## M2 — Domain models and calculators (✅ accepted 2026-12-11)
+Delivered (ARCHITECTURE §4, §6; DATA_SCHEMA §2.1; DECISIONS A-19, C-01…C-08, P-01): pure-Kotlin models, `UnitConverter`, `NutritionCalculator` with sanity policy, `MetCalorieEstimator` with the versioned `planning-v1` table, `TargetCalculator` (BMR/TDEE/manual), `MacroTargetCalculator`, `DailyTotalsCalculator`, `FrequentFoodsRanker`, `ExercisePerformanceCalculator`, `WorkoutEntryFactory`, validators, and `@Serializable` persistence compatible with the M1 store. No UI, repositories, AI or backup code. No new dependencies.
+**Conditional approval resolved (2026-12-11):**
+- **C-01 resolved:** formula changed to `MET × 3.5 × kg / 200 × minutes` (gross) and `max(0, MET − 1) × 3.5 × kg / 200 × minutes` (net). MET 5.0, 78 kg, 45 min → 307.125 gross, 245.7 net. PRD AC-4 and AC-18 amended.
+- **C-02 approved with changes:** default `remainingIncludesExercise` is now `false` (model and schema). The add-back needs an explicit toggle and a declared exercise-excluding baseline. Workout calories are always reported.
+- **C-03 open, blocking M6:** planning-v1 MET values are not verified. M6 AC-21 gate added.
+- **C-06 approved:** estimated 1RM deferred to M6 (AC-25).
+- **C-08 approved:** sex OTHER requires a manual target. Explained in M3 UI (AC-22).
+- **P-01 approved:** configurable planning defaults (see DECISIONS P-01).
+**Verified 2026-12-11 (after the changes):** `assembleDebug` ✅; `testDebugUnitTest` 256 tests, 0 skipped, 0 failed; `lintDebug` 0 errors, 20 warnings (recorded in DECISIONS O-07, not suppressed); `connectedDebugAndroidTest` see §Regression below.
+**Also fixed during this review (M1 code):** containment now uses real paths, so Windows junctions are resolved (DECISIONS O-09). The link test runs on Windows and no longer skips.
+**Known limitations carried forward:** MET values unverified (C-03); no UI consumer yet; `FoodLogIntegrity` not yet on the load path (AC-24, M4); `FileLocks` keys still use `canonicalPath` (O-09).
 
-## M3 — Profile and calorie targets
-`ProfileRepository`, weight log, goal fields, profile/settings UI, auto vs manual targets, D-07/D-08 toggles with explanatory text.
-**Tests:** repo tests; ViewModel tests; target computation; UI test for editing profile.
+## M3 — Profile, calorie targets, weight and UI foundation (🟨 implemented, NOT accepted)
+Delivered: design system (Dark Athletic tokens, light/dark/system, components), Navigation Compose with centralised routes, profile setup/edit/overview, unit-aware input (cm/ft-in, kg/lb), automatic and manual calorie targets with an expandable breakdown, macro targets with overrides, weight history with add/edit/delete, settings (theme, units, calculation preferences), JSON repositories (profile, weight, settings) on the M1 store, and temporary start routing.
+Acceptance criteria status:
+- ✅ AC-22 (sex OTHER explanation; other features usable): instrumented `ProfileFlowUiTest.sexOtherIsGuidedToAManualTarget`; unit tests `ProfileFormViewModelTest.sexOtherRequiresAManualTargetWithGuidance`, `ProfileTargetsTest.sexOtherHasNoAutomaticValues…`.
+- ✅ AC-23 (add-back off by default; explicit declaration): `TargetsWeightSettingsUiTest.exerciseAddBackIsDisabledForAutomaticTargets`; `ProfileTargetsTest.exerciseAddBackIsEffectiveOnly…`; `SettingsViewModelTest`-equivalent coverage in `WeightSettingsAppViewModelTest`.
+- ⬜ Manual emulator checks not yet completed (see below).
+Automated results at last run: unit tests 354 (98 new in M3), 0 failed; instrumented 28 (19 new in M3), 0 failed; lint 0 errors, 15 warnings.
+**Not yet verified (required before acceptance):**
+- profile editing from the overview on the device (only the automated path is covered);
+- manual calorie target entry on the device (automated coverage exists);
+- macro override editing and reset on the device;
+- weight add, edit and delete on the device, including the same-date conflict message;
+- light and dark rendering reviewed in screenshots (only three screenshots captured so far, of which the setup form and home were inspected);
+- keyboard does not hide required inputs on small screens;
+- logcat has no fatal exceptions after the full manual pass;
+- process-kill relaunch (automated relaunch covers activity restart only).
 
 ## M4 — Food library, favourites and manual logging (offline)
+**Status (2026-12-11): 🟨 implemented, NOT accepted.** Delivered: food library (search, create, edit, delete; raw, cooked and other states; per-100 g values; verified serving units and density), favourites as a separate list, manual food logging through one quantity sheet (quantity and unit start empty; density, serving weight and unit name are requested only when the unit needs them), day log with meals, totals, edit and delete, frequent foods, and `FoodLogIntegrity` on the load path (AC-24, flagged never corrected). Starter library: one food only (DECISIONS M4). Automated: `assembleDebug` succeeded; unit 364 tests, 0 failed (10 new in `FoodLoggingTest`). Instrumented tests and lint were not re-run for M4. Pending manual device checks: quantity sheet (no prefill; blocked until quantity and unit); add, edit and delete food; serving-weight and density prompts; favourites and frequent ordering; day-log totals after add, edit and delete; flagged-entry display; offline use; light and dark rendering.
 `FoodRepository`, `FavouritesRepository` (explicit list, separate from derived frequent foods), `FoodLogRepository`, Add Food screen (Favourites, Frequent, search, manual create), shared **QuantitySheet** (empty, no prefill, state/unit mandatory choice), edit/delete entries, meal category.
 **Tests:** AC-1 UI test across all entry points incl. favourites; AC-13; raw vs cooked; snapshot immutability; frequent ranking independent of favourites; totals update on add/edit/delete.
 
+**Acceptance added 2026-12-11 (M2 review):** AC-24 — `FoodLogIntegrity.verify` runs on the food log repository load path; an entry whose nutrients do not match its snapshot is flagged to the user and never silently corrected.
+
 ## M5 — Dashboard
+**Status (2026-12-11): 🟨 implemented, NOT accepted.** Delivered: daily dashboard (date navigation, date picker, return to today; target, consumed, burned (not tracked until M6), remaining with over-target display; calorie ring; protein, carbohydrate, fat and fibre progress; weight and goal), meal sections with totals, add, edit and delete (reusing the M4 quantity sheet and picker), expandable nutrition details with unknown values marked, bottom navigation (Home, Food, Profile) with a Log food action, and DashboardViewModel on StateFlow. Automated: unit 372 tests, 0 failed (8 new in DashboardViewModelTest); assembleDebug succeeded. Not run: instrumented tests and lint. Pending manual checks: layout in light and dark themes; date picker; tab switching keeps the selected date; Log food meal chooser; over-target display; offline use; edit and delete refresh the totals.
 Day navigation, calorie summary, macro/fibre progress, day history list (food + workout placeholder), empty states.
 **Tests:** ViewModel state from fake repos; Compose semantics tests; offline (no network permission present).
 
 ## M6 — Workout logging and progressive overload
+**Status (2026-12-11): 🟨 implemented, NOT accepted.** Delivered: exercise library (about 40 starter exercises by body part and cardio, custom exercises, equipment, search, editing, deletion); workout logging with per-set reps and weight (kg or lb), add, remove and duplicate sets, multiple exercises per date, cardio duration, distance, speed and incline, weighted, bodyweight and assisted types; WorkoutRepository on day-sharded JSON; calorie estimates from MetCalorieEstimator using Compendium 2024 codes, gross and net, measured versus estimated duration; previous-session comparison, volume, personal records and Epley e1RM (1–10 reps, labelled as estimate); workout tab and bottom navigation tab; dashboard burned, duration, exercises completed and workout card. C-03: MET values verified against the 2024 Compendium web tables for the mapped codes (limits in DECISIONS). Automated: unit 380 tests, 0 failed (8 new). assembleDebug succeeded. Not run: instrumented tests and lint. Pending: spot-check at least five codes against the PDF; device checks (logging flow, set editing, cardio fields, previous and PR display, dashboard refresh after changes, light and dark themes).
 Exercise library (seed asset + custom), body part → exercise picker, per-set reps/weight editor (each set kept), optional duration/rest/intensity, **previous performance** display (reference only), overload indicators, MET estimate with visible explanation and Measured/Estimated label, net-by-default, history, dashboard "burned" integration.
 **Tests:** estimator unit tests; AC-15, AC-16, AC-17, AC-18; set editor UI tests; calories stored with inputs and mode; edit recompute rules.
+
+**Acceptance added 2026-12-11 (M2 review) — MANDATORY GATE:** AC-21 — the workout MET reference table is verified against an appropriate published Adult Compendium of Physical Activities, with source, publication version, activity identifiers, intensity assumptions and every FitTrack-category-to-activity mapping recorded. **M6 cannot be accepted until this is done (DECISIONS C-03, D-12).** Do not claim verification that has not been performed. AC-25 — estimated one-rep maximum is in scope as part of progressive overload and exercise performance (DECISIONS C-06); its formula is approved at M6 start.
 
 ## M7 — Secure credential storage
 `SecretStore` over Keystore AES-256-GCM; key-invalidated handling; redacting `Secret` type; secrets UI shell.
@@ -96,3 +125,16 @@ R8/ProGuard rules, signing, lint clean (triage the 16 baseline warnings), depend
 
 ## Dependencies
 M0→M1→M2→(M3,M4)→M5→M6; M7→M8→M9; M1+M7→M10→M11→M12 (onboarding needs M3, M8 and M11); M13 after M6 (and M3/M4/M5 data); M14/M15 last. M7–M9 can proceed in parallel with M5–M6 if desired.
+
+## Outstanding items (as of 2026-12-11)
+| Item | Owner / milestone | Status |
+|---|---|---|
+| MET reference verification (C-03, D-12) | M6 gate (AC-21) | Verified for mapped codes against 2024 Compendium web tables; PDF spot-check and your confirmation pending |
+| Estimated 1RM formula (C-06) | M6 start | Deferred, scope approved |
+| D-08 gross/net default (NET) | Your confirmation | Implemented, not explicitly confirmed |
+| Exercise add-back UI and baseline declaration (C-02) | M3 (AC-23) | Implemented; device check pending |
+| Sex OTHER manual-target explanation (C-08) | M3 (AC-22) | Implemented; device check pending |
+| `FoodLogIntegrity` on the load path (D-09) | M4 (AC-24) | Implemented; flagged on load; device check pending |
+| Lint warnings (20, O-07) | M15 | Recorded, not suppressed |
+| FileLocks canonical-path keys (O-09) | Revisit if external file access is added | Accepted limitation |
+| Power-loss and OEM filesystem testing | M14 / M15 | Not tested |

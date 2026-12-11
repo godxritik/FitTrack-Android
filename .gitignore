@@ -1,15 +1,65 @@
-*.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+# ---- Gradle / build output ----
+.gradle/
+build/
+/captures/
+.kotlin/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+out/
+
+# ---- Local machine configuration (contains SDK paths) ----
 local.properties
+
+# ---- Signing keys and secrets: NEVER commit ----
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+*.pem
+*.p12
+.env
+.env.*
+google-services.json
+secrets.properties
+
+# ---- Android Studio / IntelliJ ----
+*.iml
+.idea/caches/
+.idea/libraries/
+.idea/modules.xml
+.idea/workspace.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+.idea/deploymentTargetSelector.xml
+.idea/gradle.xml
+.idea/misc.xml
+.idea/AndroidProjectSystem.xml
+.idea/runConfigurations.xml
+.idea/inspectionProfiles/
+.idea/dictionaries/
+.idea/shelf/
+.idea/*.local.xml
+
+# ---- Native build ----
+.externalNativeBuild/
+.cxx/
+
+# ---- Test / lint output and logs ----
+*.log
+hs_err_pid*
+lint-results*.xml
+lint-results*.html
+lint-results*.sarif
+
+# ---- OS files ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- AI tooling local state ----
+.codemie/
+.claude/settings.local.json
+.claude/projects/

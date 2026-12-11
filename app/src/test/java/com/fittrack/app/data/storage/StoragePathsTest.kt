@@ -89,17 +89,34 @@ class StoragePathsTest {
     }
 
     @Test
-    fun symlinkEscapingTheRootIsRejected() {
+    fun linkEscapingTheRootIsRejected() {
         paths.ensureDirectories()
         val outsideDir = tmp.newFolder("outside")
         val link = File(paths.root, "link")
-        try {
-            java.nio.file.Files.createSymbolicLink(link.toPath(), outsideDir.toPath())
-        } catch (e: Exception) {
-            // Symlinks need privileges on Windows; the canonical-path check is still covered above.
-            org.junit.Assume.assumeNoException(e)
-        }
+        // Symlinks need privileges on Windows; directory junctions do not, so fall back to one.
+        val created = createSymlink(link, outsideDir) || createJunction(link, outsideDir)
+        org.junit.Assume.assumeTrue("neither symlink nor junction can be created on this platform", created)
         assertFailsWith<StorageException.InvalidPath> { paths.requireInside(File(link, "x.json")) }
+    }
+
+    private fun createSymlink(link: File, target: File): Boolean = try {
+        java.nio.file.Files.createSymbolicLink(link.toPath(), target.toPath())
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun createJunction(link: File, target: File): Boolean {
+        if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) return false
+        return try {
+            val process = ProcessBuilder("cmd", "/c", "mklink", "/J", link.absolutePath, target.absolutePath)
+                .redirectErrorStream(true)
+                .start()
+            process.inputStream.readBytes()
+            process.waitFor() == 0 && link.isDirectory
+        } catch (_: java.io.IOException) {
+            false
+        }
     }
 
     @Test

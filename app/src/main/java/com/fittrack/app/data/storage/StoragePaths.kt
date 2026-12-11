@@ -2,6 +2,8 @@ package com.fittrack.app.data.storage
 
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -124,7 +126,7 @@ class StoragePaths(root: File) {
 
     /** Path relative to [root] with `/` separators, for error messages (never absolute device paths). */
     fun relativeName(file: File): String = try {
-        file.canonicalFile.relativeTo(File(canonicalRoot)).path.replace(File.separatorChar, '/')
+        File(canonical(file)).relativeTo(File(canonicalRoot)).path.replace(File.separatorChar, '/')
     } catch (_: IOException) {
         file.name
     } catch (_: IllegalArgumentException) {
@@ -165,7 +167,23 @@ class StoragePaths(root: File) {
         return id
     }
 
-    private fun canonical(file: File): String = file.canonicalPath
+    /**
+     * Real location with symbolic links and Windows junctions resolved. `File.canonicalPath` does
+     * not resolve junctions, so a junction inside the root pointing outside it would pass that
+     * check. Only the nearest existing ancestor is resolved with `toRealPath`; the rest of the
+     * path (not yet created) is appended unchanged.
+     */
+    private fun canonical(file: File): String {
+        var current: Path = file.absoluteFile.toPath().normalize()
+        val missing = ArrayDeque<Path>()
+        while (!Files.exists(current)) {
+            missing.addFirst(current.fileName ?: return current.toString())
+            current = current.parent ?: break
+        }
+        var real: Path = current.toRealPath()
+        for (name in missing) real = real.resolve(name)
+        return real.toString()
+    }
 
     private companion object {
         val TOP_LEVEL_NAME = Regex("^[a-z][a-z0-9_]{0,63}\\.json$")
